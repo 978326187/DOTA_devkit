@@ -1,7 +1,7 @@
 """
     setup.py file for SWIG example
 """
-from distutils.core import setup, Extension
+from setuptools import setup, Extension
 import numpy
 
 polyiou_module = Extension('_polyiou',
