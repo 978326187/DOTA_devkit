@@ -145,9 +145,6 @@ def mergebyrec(srcpath, dstpath):
     srcpath: result files before merge and nms
     dstpath: result files after merge and nms
     """
-    # srcpath = r'E:\bod-dataset\results\bod-v3_rfcn_2000000'
-    # dstpath = r'E:\bod-dataset\results\bod-v3_rfcn_2000000_nms'
-
     mergebase(srcpath,
               dstpath,
               py_cpu_nms)
@@ -156,9 +153,6 @@ def mergebypoly(srcpath, dstpath):
     srcpath: result files before merge and nms
     dstpath: result files after merge and nms
     """
-    # srcpath = r'/home/dingjian/evaluation_task1/result/faster-rcnn-59/comp4_test_results'
-    # dstpath = r'/home/dingjian/evaluation_task1/result/faster-rcnn-59/testtime'
-
     mergebase(srcpath,
               dstpath,
               py_cpu_nms_poly)

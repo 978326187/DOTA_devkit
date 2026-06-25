@@ -1,11 +1,9 @@
-import sys
 import codecs
 import numpy as np
 import shapely.geometry as shgeo
 import os
 import re
 import math
-# import polyiou
 """
     some basic functions which are useful for process DOTA data
 """
@@ -44,55 +42,30 @@ def parse_dota_poly(filename):
     """
     objects = []
     #print('filename:', filename)
-    f = []
-    if (sys.version_info >= (3, 5)):
-        fd = open(filename, 'r')
-        f = fd
-    elif (sys.version_info >= 2.7):
-        fd = codecs.open(filename, 'r')
-        f = fd
-    # count = 0
-    while True:
-        line = f.readline()
-        # count = count + 1
-        # if count < 2:
-        #     continue
-        if line:
-            splitlines = line.strip().split(' ')
-            object_struct = {}
-            ### clear the wrong name after check all the data
-            #if (len(splitlines) >= 9) and (splitlines[8] in classname):
-            if (len(splitlines) < 9):
-                continue
-            if (len(splitlines) >= 9):
-                    object_struct['name'] = splitlines[8]
-            if (len(splitlines) == 9):
-                object_struct['difficult'] = '0'
-            elif (len(splitlines) >= 10):
-                # if splitlines[9] == '1':
-                # if (splitlines[9] == 'tr'):
-                #     object_struct['difficult'] = '1'
-                # else:
-                object_struct['difficult'] = splitlines[9]
-                # else:
-                #     object_struct['difficult'] = 0
-            object_struct['poly'] = [(float(splitlines[0]), float(splitlines[1])),
-                                     (float(splitlines[2]), float(splitlines[3])),
-                                     (float(splitlines[4]), float(splitlines[5])),
-                                     (float(splitlines[6]), float(splitlines[7]))
-                                     ]
-            gtpoly = shgeo.Polygon(object_struct['poly'])
-            object_struct['area'] = gtpoly.area
-            # poly = list(map(lambda x:np.array(x), object_struct['poly']))
-            # object_struct['long-axis'] = max(distance(poly[0], poly[1]), distance(poly[1], poly[2]))
-            # object_struct['short-axis'] = min(distance(poly[0], poly[1]), distance(poly[1], poly[2]))
-            # if (object_struct['long-axis'] < 15):
-            #     object_struct['difficult'] = '1'
-            #     global small_count
-            #     small_count = small_count + 1
-            objects.append(object_struct)
-        else:
-            break
+    with open(filename, 'r') as f:
+        while True:
+            line = f.readline()
+            if line:
+                splitlines = line.strip().split(' ')
+                object_struct = {}
+                if (len(splitlines) < 9):
+                    continue
+                if (len(splitlines) >= 9):
+                        object_struct['name'] = splitlines[8]
+                if (len(splitlines) == 9):
+                    object_struct['difficult'] = '0'
+                elif (len(splitlines) >= 10):
+                    object_struct['difficult'] = splitlines[9]
+                object_struct['poly'] = [(float(splitlines[0]), float(splitlines[1])),
+                                         (float(splitlines[2]), float(splitlines[3])),
+                                         (float(splitlines[4]), float(splitlines[5])),
+                                         (float(splitlines[6]), float(splitlines[7]))
+                                         ]
+                gtpoly = shgeo.Polygon(object_struct['poly'])
+                object_struct['area'] = gtpoly.area
+                objects.append(object_struct)
+            else:
+                break
     return objects
 
 def parse_dota_poly2(filename):
@@ -138,7 +111,8 @@ def groundtruth2Task1(srcpath, dstpath):
     # names = [custombasename(x.strip())for x in filelist]
     filedict = {}
     for cls in wordname_15:
-        fd = open(os.path.join(dstpath, 'Task1_') + cls + r'.txt', 'w')
+        safe_cls = os.path.basename(cls)
+        fd = open(os.path.join(dstpath, 'Task1_') + safe_cls + r'.txt', 'w')
         filedict[cls] = fd
     for filepath in filelist:
         objects = parse_dota_poly2(filepath)
@@ -170,8 +144,8 @@ def Task2groundtruth_poly(srcpath, dstpath):
     for Taskfile in Tasklist:
         idname = custombasename(Taskfile).split('_')[-1]
         # idname = datamap_inverse[idname]
-        f = open(Taskfile, 'r')
-        lines = f.readlines()
+        with open(Taskfile, 'r') as f:
+            lines = f.readlines()
         for line in lines:
             if len(line) == 0:
                 continue
@@ -182,8 +156,8 @@ def Task2groundtruth_poly(srcpath, dstpath):
             bbox = splitline[2:]
             if float(confidence) > thresh:
                 if filename not in filedict:
-                    # filedict[filename] = codecs.open(os.path.join(dstpath, filename + '.txt'), 'w', 'utf_16')
-                    filedict[filename] = codecs.open(os.path.join(dstpath, filename + '.txt'), 'w')
+                    safe_filename = os.path.basename(filename)
+                    filedict[filename] = codecs.open(os.path.join(dstpath, safe_filename + '.txt'), 'w')
                 # poly = util.dots2ToRec8(bbox)
                 poly = bbox
                 #               filedict[filename].write(' '.join(poly) + ' ' + idname + '_' + str(round(float(confidence), 2)) + '\n')
