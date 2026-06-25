@@ -3,6 +3,7 @@ import numpy as np
 import cv2
 import copy
 import dota_utils as util
+from dota_utils import generate_sliding_windows
 
 class splitbase():
     def __init__(self,
@@ -36,25 +37,10 @@ class splitbase():
 
         weight = np.shape(resizeimg)[1]
         height = np.shape(resizeimg)[0]
-        
-        left, up = 0, 0
-        while (left < weight):
-            if (left + self.subsize >= weight):
-                left = max(weight - self.subsize, 0)
-            up = 0
-            while (up < height):
-                if (up + self.subsize >= height):
-                    up = max(height - self.subsize, 0)
-                subimgname = outbasename + str(left) + '___' + str(up)
-                self.saveimagepatches(resizeimg, subimgname, left, up)
-                if (up + self.subsize >= height):
-                    break
-                else:
-                    up = up + self.slide
-            if (left + self.subsize >= weight):
-                break
-            else:
-                left = left + self.slide
+
+        for left, up, _, _ in generate_sliding_windows(weight, height, self.subsize, self.slide):
+            subimgname = outbasename + str(left) + '___' + str(up)
+            self.saveimagepatches(resizeimg, subimgname, left, up)
 
     def splitdata(self, rate):
         
