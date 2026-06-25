@@ -228,6 +228,179 @@ def polygonToRotRectangle(bbox):
 def cal_line_length(point1, point2):
     return math.sqrt( math.pow(point1[0] - point2[0], 2) + math.pow(point1[1] - point2[1], 2))
 
+
+def generate_sliding_windows(width, height, subsize, slide):
+    """
+    Generate (left, up, right, down) tuples for a sliding window
+    over an image of the given dimensions.
+    """
+    left = 0
+    while left < width:
+        if left + subsize >= width:
+            left = max(width - subsize, 0)
+        up = 0
+        while up < height:
+            if up + subsize >= height:
+                up = max(height - subsize, 0)
+            right = min(left + subsize, width - 1)
+            down = min(up + subsize, height - 1)
+            yield left, up, right, down
+            if up + subsize >= height:
+                break
+            else:
+                up = up + slide
+        if left + subsize >= width:
+            break
+        else:
+            left = left + slide
+
+
+def voc_ap(rec, prec, use_07_metric=False):
+    """
+    Compute VOC AP given precision and recall.
+    If use_07_metric is true, uses the VOC 07 11 point method.
+    """
+    if use_07_metric:
+        # 11 point metric
+        ap = 0.
+        for t in np.arange(0., 1.1, 0.1):
+            if np.sum(rec >= t) == 0:
+                p = 0
+            else:
+                p = np.max(prec[rec >= t])
+            ap = ap + p / 11.
+    else:
+        # correct AP calculation
+        # first append sentinel values at the end
+        mrec = np.concatenate(([0.], rec, [1.]))
+        mpre = np.concatenate(([0.], prec, [0.]))
+
+        # compute the precision envelope
+        for i in range(mpre.size - 1, 0, -1):
+            mpre[i - 1] = np.maximum(mpre[i - 1], mpre[i])
+
+        # to calculate area under PR curve, look for points
+        # where X axis (recall) changes value
+        i = np.where(mrec[1:] != mrec[:-1])[0]
+
+        # and sum (\Delta recall) * prec
+        ap = np.sum((mrec[i + 1] - mrec[i]) * mpre[i + 1])
+    return ap
+
+
+def voc_eval_generic(detpath, annopath, imagesetfile, classname,
+                     parse_gt_fn, compute_overlaps_fn,
+                     ovthresh=0.5, use_07_metric=False):
+    """
+    Generic VOC-style evaluation that works for both polygon (task1) and
+    rectangle (task2) overlap computation.
+
+    parse_gt_fn: function(filename) -> list of object dicts with 'name', 'difficult', 'bbox'
+    compute_overlaps_fn: function(BBGT, bb) -> array of overlap values
+    """
+    with open(imagesetfile, 'r') as f:
+        lines = f.readlines()
+    imagenames = [x.strip() for x in lines]
+
+    recs = {}
+    for i, imagename in enumerate(imagenames):
+        recs[imagename] = parse_gt_fn(annopath.format(imagename))
+
+    # extract gt objects for this class
+    class_recs = {}
+    npos = 0
+    for imagename in imagenames:
+        R = [obj for obj in recs[imagename] if obj['name'] == classname]
+        bbox = np.array([x['bbox'] for x in R])
+        difficult = np.array([x['difficult'] for x in R]).astype(np.bool)
+        det = [False] * len(R)
+        npos = npos + sum(~difficult)
+        class_recs[imagename] = {'bbox': bbox,
+                                 'difficult': difficult,
+                                 'det': det}
+
+    # read dets
+    detfile = detpath.format(classname)
+    with open(detfile, 'r') as f:
+        lines = f.readlines()
+
+    splitlines = [x.strip().split(' ') for x in lines]
+    image_ids = [x[0] for x in splitlines]
+    confidence = np.array([float(x[1]) for x in splitlines])
+    BB = np.array([[float(z) for z in x[2:]] for x in splitlines])
+
+    # sort by confidence
+    sorted_ind = np.argsort(-confidence)
+    sorted_scores = np.sort(-confidence)
+    BB = BB[sorted_ind, :]
+    image_ids = [image_ids[x] for x in sorted_ind]
+
+    # go down dets and mark TPs and FPs
+    nd = len(image_ids)
+    tp = np.zeros(nd)
+    fp = np.zeros(nd)
+    for d in range(nd):
+        R = class_recs[image_ids[d]]
+        bb = BB[d, :].astype(float)
+        ovmax = -np.inf
+        BBGT = R['bbox'].astype(float)
+
+        if BBGT.size > 0:
+            overlaps = compute_overlaps_fn(BBGT, bb)
+            ovmax = np.max(overlaps)
+            jmax = np.argmax(overlaps)
+
+        if ovmax > ovthresh:
+            if not R['difficult'][jmax]:
+                if not R['det'][jmax]:
+                    tp[d] = 1.
+                    R['det'][jmax] = 1
+                else:
+                    fp[d] = 1.
+        else:
+            fp[d] = 1.
+
+    # compute precision recall
+    print('check fp:', fp)
+    print('check tp', tp)
+    print('npos num:', npos)
+    fp = np.cumsum(fp)
+    tp = np.cumsum(tp)
+
+    rec = tp / float(npos)
+    # avoid divide by zero in case the first detection matches a difficult
+    # ground truth
+    prec = tp / np.maximum(tp + fp, np.finfo(np.float64).eps)
+    ap = voc_ap(rec, prec, use_07_metric)
+
+    return rec, prec, ap
+
+
+def run_evaluation(detpath, annopath, imagesetfile, classnames,
+                   voc_eval_fn, ovthresh=0.5, use_07_metric=True):
+    """
+    Shared main evaluation loop used by both task1 and task2.
+    """
+    classaps = []
+    map = 0
+    for classname in classnames:
+        print('classname:', classname)
+        rec, prec, ap = voc_eval_fn(detpath,
+             annopath,
+             imagesetfile,
+             classname,
+             ovthresh=ovthresh,
+             use_07_metric=use_07_metric)
+        map = map + ap
+        print('ap: ', ap)
+        classaps.append(ap)
+    map = map / len(classnames)
+    print('map:', map)
+    classaps = 100 * np.array(classaps)
+    print('classaps: ', classaps)
+    return map, classaps
+
+
 def get_best_begin_point(coordinate):
     x1 = coordinate[0][0]
     y1 = coordinate[0][1]

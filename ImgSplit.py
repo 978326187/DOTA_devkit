@@ -1,8 +1,7 @@
 import os
 import codecs
 import numpy as np
-import math
-from dota_utils import GetFileFromThisRootDir
+from dota_utils import GetFileFromThisRootDir, cal_line_length, generate_sliding_windows
 import cv2
 import shapely.geometry as shgeo
 import dota_utils as util
@@ -26,9 +25,6 @@ def choose_best_pointorder_fit_another(poly1, poly2):
     distances = np.array([np.sum((coord - dst_coordinate)**2) for coord in combinate])
     sorted = distances.argsort()
     return combinate[sorted[0]]
-
-def cal_line_length(point1, point2):
-    return math.sqrt( math.pow(point1[0] - point2[0], 2) + math.pow(point1[1] - point2[1], 2))
 
 
 class splitbase():
@@ -207,27 +203,9 @@ class splitbase():
         weight = np.shape(resizeimg)[1]
         height = np.shape(resizeimg)[0]
 
-        left, up = 0, 0
-        while (left < weight):
-            if (left + self.subsize >= weight):
-                left = max(weight - self.subsize, 0)
-            up = 0
-            while (up < height):
-                if (up + self.subsize >= height):
-                    up = max(height - self.subsize, 0)
-                right = min(left + self.subsize, weight - 1)
-                down = min(up + self.subsize, height - 1)
-                subimgname = outbasename + str(left) + '___' + str(up)
-                # self.f_sub.write(name + ' ' + subimgname + ' ' + str(left) + ' ' + str(up) + '\n')
-                self.savepatches(resizeimg, objects, subimgname, left, up, right, down)
-                if (up + self.subsize >= height):
-                    break
-                else:
-                    up = up + self.slide
-            if (left + self.subsize >= weight):
-                break
-            else:
-                left = left + self.slide
+        for left, up, right, down in generate_sliding_windows(weight, height, self.subsize, self.slide):
+            subimgname = outbasename + str(left) + '___' + str(up)
+            self.savepatches(resizeimg, objects, subimgname, left, up, right, down)
 
     def splitdata(self, rate):
         """
