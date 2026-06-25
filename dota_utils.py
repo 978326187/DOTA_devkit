@@ -17,6 +17,10 @@ def custombasename(fullname):
     return os.path.basename(os.path.splitext(fullname)[0])
 
 def GetFileFromThisRootDir(dir,ext = None):
+  if not os.path.exists(dir):
+    raise FileNotFoundError('Directory does not exist: {}'.format(dir))
+  if not os.path.isdir(dir):
+    raise NotADirectoryError('Path is not a directory: {}'.format(dir))
   allfiles = []
   needExtFilter = (ext != None)
   for root,dirs,files in os.walk(dir):
@@ -42,57 +46,43 @@ def parse_dota_poly(filename):
         parse the dota ground truth in the format:
         [(x1, y1), (x2, y2), (x3, y3), (x4, y4)]
     """
+    if not os.path.isfile(filename):
+        raise FileNotFoundError('Annotation file not found: {}'.format(filename))
     objects = []
     #print('filename:', filename)
-    f = []
     if (sys.version_info >= (3, 5)):
-        fd = open(filename, 'r')
-        f = fd
-    elif (sys.version_info >= 2.7):
-        fd = codecs.open(filename, 'r')
-        f = fd
-    # count = 0
-    while True:
-        line = f.readline()
-        # count = count + 1
-        # if count < 2:
-        #     continue
-        if line:
-            splitlines = line.strip().split(' ')
-            object_struct = {}
+        open_fn = open
+    else:
+        open_fn = codecs.open
+    with open_fn(filename, 'r') as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            splitlines = line.split(' ')
             ### clear the wrong name after check all the data
             #if (len(splitlines) >= 9) and (splitlines[8] in classname):
             if (len(splitlines) < 9):
                 continue
+            object_struct = {}
             if (len(splitlines) >= 9):
                     object_struct['name'] = splitlines[8]
             if (len(splitlines) == 9):
                 object_struct['difficult'] = '0'
             elif (len(splitlines) >= 10):
-                # if splitlines[9] == '1':
-                # if (splitlines[9] == 'tr'):
-                #     object_struct['difficult'] = '1'
-                # else:
                 object_struct['difficult'] = splitlines[9]
-                # else:
-                #     object_struct['difficult'] = 0
-            object_struct['poly'] = [(float(splitlines[0]), float(splitlines[1])),
-                                     (float(splitlines[2]), float(splitlines[3])),
-                                     (float(splitlines[4]), float(splitlines[5])),
-                                     (float(splitlines[6]), float(splitlines[7]))
-                                     ]
+            try:
+                object_struct['poly'] = [(float(splitlines[0]), float(splitlines[1])),
+                                         (float(splitlines[2]), float(splitlines[3])),
+                                         (float(splitlines[4]), float(splitlines[5])),
+                                         (float(splitlines[6]), float(splitlines[7]))
+                                         ]
+            except ValueError as e:
+                raise ValueError('Failed to parse coordinates at line {} in {}: {}'.format(
+                    line_num, filename, e))
             gtpoly = shgeo.Polygon(object_struct['poly'])
             object_struct['area'] = gtpoly.area
-            # poly = list(map(lambda x:np.array(x), object_struct['poly']))
-            # object_struct['long-axis'] = max(distance(poly[0], poly[1]), distance(poly[1], poly[2]))
-            # object_struct['short-axis'] = min(distance(poly[0], poly[1]), distance(poly[1], poly[2]))
-            # if (object_struct['long-axis'] < 15):
-            #     object_struct['difficult'] = '1'
-            #     global small_count
-            #     small_count = small_count + 1
             objects.append(object_struct)
-        else:
-            break
     return objects
 
 def parse_dota_poly2(filename):
@@ -137,61 +127,69 @@ def groundtruth2Task1(srcpath, dstpath):
     filelist = GetFileFromThisRootDir(srcpath)
     # names = [custombasename(x.strip())for x in filelist]
     filedict = {}
-    for cls in wordname_15:
-        fd = open(os.path.join(dstpath, 'Task1_') + cls + r'.txt', 'w')
-        filedict[cls] = fd
-    for filepath in filelist:
-        objects = parse_dota_poly2(filepath)
+    try:
+        for cls in wordname_15:
+            fd = open(os.path.join(dstpath, 'Task1_') + cls + r'.txt', 'w')
+            filedict[cls] = fd
+        for filepath in filelist:
+            objects = parse_dota_poly2(filepath)
 
-        subname = custombasename(filepath)
-        pattern2 = re.compile(r'__([\d+\.]+)__\d+___')
-        rate = re.findall(pattern2, subname)[0]
+            subname = custombasename(filepath)
+            pattern2 = re.compile(r'__([\d+\.]+)__\d+___')
+            rate_matches = re.findall(pattern2, subname)
+            if not rate_matches:
+                raise ValueError('Could not parse rate from filename: {}'.format(subname))
+            rate = rate_matches[0]
 
-        for obj in objects:
-            category = obj['name']
-            difficult = obj['difficult']
-            poly = obj['poly']
-            if difficult == '2':
-                continue
-            if rate == '0.5':
-                outline = custombasename(filepath) + ' ' + '1' + ' ' + ' '.join(map(str, poly))
-            elif rate == '1':
-                outline = custombasename(filepath) + ' ' + '0.8' + ' ' + ' '.join(map(str, poly))
-            elif rate == '2':
-                outline = custombasename(filepath) + ' ' + '0.6' + ' ' + ' '.join(map(str, poly))
+            for obj in objects:
+                category = obj['name']
+                difficult = obj['difficult']
+                poly = obj['poly']
+                if difficult == '2':
+                    continue
+                if rate == '0.5':
+                    outline = custombasename(filepath) + ' ' + '1' + ' ' + ' '.join(map(str, poly))
+                elif rate == '1':
+                    outline = custombasename(filepath) + ' ' + '0.8' + ' ' + ' '.join(map(str, poly))
+                elif rate == '2':
+                    outline = custombasename(filepath) + ' ' + '0.6' + ' ' + ' '.join(map(str, poly))
+                else:
+                    raise ValueError('Unexpected rate value: {}'.format(rate))
 
-            filedict[category].write(outline + '\n')
+                filedict[category].write(outline + '\n')
+    finally:
+        for fd in filedict.values():
+            fd.close()
 
 def Task2groundtruth_poly(srcpath, dstpath):
     thresh = 0.1
     filedict = {}
     Tasklist = GetFileFromThisRootDir(srcpath, '.txt')
 
-    for Taskfile in Tasklist:
-        idname = custombasename(Taskfile).split('_')[-1]
-        # idname = datamap_inverse[idname]
-        f = open(Taskfile, 'r')
-        lines = f.readlines()
-        for line in lines:
-            if len(line) == 0:
-                continue
-            # print('line:', line)
-            splitline = line.strip().split(' ')
-            filename = splitline[0]
-            confidence = splitline[1]
-            bbox = splitline[2:]
-            if float(confidence) > thresh:
-                if filename not in filedict:
-                    # filedict[filename] = codecs.open(os.path.join(dstpath, filename + '.txt'), 'w', 'utf_16')
-                    filedict[filename] = codecs.open(os.path.join(dstpath, filename + '.txt'), 'w')
-                # poly = util.dots2ToRec8(bbox)
-                poly = bbox
-                #               filedict[filename].write(' '.join(poly) + ' ' + idname + '_' + str(round(float(confidence), 2)) + '\n')
-            # print('idname:', idname)
-
-            # filedict[filename].write(' '.join(poly) + ' ' + idname + '_' + str(round(float(confidence), 2)) + '\n')
-
-            filedict[filename].write(' '.join(poly) + ' ' + idname + '\n')
+    try:
+        for Taskfile in Tasklist:
+            idname = custombasename(Taskfile).split('_')[-1]
+            # idname = datamap_inverse[idname]
+            with open(Taskfile, 'r') as f:
+                lines = f.readlines()
+            for line in lines:
+                if len(line.strip()) == 0:
+                    continue
+                # print('line:', line)
+                splitline = line.strip().split(' ')
+                if len(splitline) < 3:
+                    continue
+                filename = splitline[0]
+                confidence = splitline[1]
+                bbox = splitline[2:]
+                if float(confidence) > thresh:
+                    if filename not in filedict:
+                        filedict[filename] = codecs.open(os.path.join(dstpath, filename + '.txt'), 'w')
+                    poly = bbox
+                    filedict[filename].write(' '.join(poly) + ' ' + idname + '\n')
+    finally:
+        for fd in filedict.values():
+            fd.close()
 
 
 def polygonToRotRectangle(bbox):

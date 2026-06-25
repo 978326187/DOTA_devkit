@@ -17,29 +17,32 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 def parse_gt(filename):
+    if not os.path.isfile(filename):
+        raise FileNotFoundError('Ground truth file not found: {}'.format(filename))
     objects = []
     with open(filename, 'r') as f:
         lines = f.readlines()
         splitlines = [x.strip().split(' ')  for x in lines]
-        for splitline in splitlines:
+        for line_num, splitline in enumerate(splitlines, 1):
+            if len(splitline) < 9:
+                continue
             object_struct = {}
             object_struct['name'] = splitline[8]
             if (len(splitline) == 9):
                 object_struct['difficult'] = 0
             elif (len(splitline) == 10):
                 object_struct['difficult'] = int(splitline[9])
-            # object_struct['difficult'] = 0
-            object_struct['bbox'] = [int(float(splitline[0])),
-                                         int(float(splitline[1])),
-                                         int(float(splitline[4])),
-                                         int(float(splitline[5]))]
+            try:
+                object_struct['bbox'] = [int(float(splitline[0])),
+                                             int(float(splitline[1])),
+                                             int(float(splitline[4])),
+                                             int(float(splitline[5]))]
+            except ValueError as e:
+                raise ValueError('Failed to parse bbox at line {} in {}: {}'.format(
+                    line_num, filename, e))
             w = int(float(splitline[4])) - int(float(splitline[0]))
             h = int(float(splitline[5])) - int(float(splitline[1]))
             object_struct['area'] = w * h
-            #print('area:', object_struct['area'])
-            # if object_struct['area'] < (15 * 15):
-            #     #print('area:', object_struct['area'])
-            #     object_struct['difficult'] = 1
             objects.append(object_struct)
     return objects
 def voc_ap(rec, prec, use_07_metric=False):
@@ -110,6 +113,8 @@ def voc_eval(detpath,
      #   os.mkdir(cachedir)
     #cachefile = os.path.join(cachedir, 'annots.pkl')
     # read list of images
+    if not os.path.isfile(imagesetfile):
+        raise FileNotFoundError('Image set file not found: {}'.format(imagesetfile))
     with open(imagesetfile, 'r') as f:
         lines = f.readlines()
     imagenames = [x.strip() for x in lines]
@@ -220,6 +225,8 @@ def voc_eval(detpath,
     fp = np.cumsum(fp)
     tp = np.cumsum(tp)
 
+    if npos == 0:
+        raise ValueError('No positive samples found for class \'{}\'. Check annotations.'.format(classname))
     rec = tp / float(npos)
     # avoid divide by zero in case the first detection matches a difficult
     # ground truth

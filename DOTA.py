@@ -17,9 +17,15 @@ def _isArrayLike(obj):
 
 class DOTA:
     def __init__(self, basepath):
+        if not os.path.isdir(basepath):
+            raise FileNotFoundError('Base path does not exist: {}'.format(basepath))
         self.basepath = basepath
         self.labelpath = os.path.join(basepath, 'labelTxt')
         self.imagepath = os.path.join(basepath, 'images')
+        if not os.path.isdir(self.labelpath):
+            raise FileNotFoundError('Label directory not found: {}'.format(self.labelpath))
+        if not os.path.isdir(self.imagepath):
+            raise FileNotFoundError('Image directory not found: {}'.format(self.imagepath))
         self.imgpaths = util.GetFileFromThisRootDir(self.labelpath)
         self.imglist = [util.custombasename(x) for x in self.imgpaths]
         self.catToImgs = defaultdict(list)
@@ -101,14 +107,15 @@ class DOTA:
         :param imgids: integer ids specifying img
         :return: loaded img objects
         """
-        print('isarralike:', _isArrayLike(imgids))
         imgids = imgids if _isArrayLike(imgids) else [imgids]
-        print('imgids:', imgids)
         imgs = []
         for imgid in imgids:
             filename = os.path.join(self.imagepath, imgid + '.png')
-            print('filename:', filename)
+            if not os.path.isfile(filename):
+                raise FileNotFoundError('Image file not found: {}'.format(filename))
             img = cv2.imread(filename)
+            if img is None:
+                raise IOError('Failed to load image: {}'.format(filename))
             imgs.append(img)
         return imgs
 
