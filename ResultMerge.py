@@ -98,6 +98,8 @@ def poly2origpoly(poly, x, y, rate):
     return origpoly
 
 def mergebase(srcpath, dstpath, nms):
+    if not os.path.isdir(dstpath):
+        os.makedirs(dstpath)
     filelist = util.GetFileFromThisRootDir(srcpath)
     for fullname in filelist:
         name = util.custombasename(fullname)
@@ -108,18 +110,25 @@ def mergebase(srcpath, dstpath, nms):
             lines = f_in.readlines()
             splitlines = [x.strip().split(' ') for x in lines]
             for splitline in splitlines:
+                if len(splitline) < 3:
+                    continue
                 subname = splitline[0]
                 splitname = subname.split('__')
                 oriname = splitname[0]
                 pattern1 = re.compile(r'__\d+___\d+')
                 #print('subname:', subname)
                 x_y = re.findall(pattern1, subname)
+                if not x_y:
+                    raise ValueError('Could not parse x_y coordinates from subname: {}'.format(subname))
                 x_y_2 = re.findall(r'\d+', x_y[0])
                 x, y = int(x_y_2[0]), int(x_y_2[1])
 
                 pattern2 = re.compile(r'__([\d+\.]+)__\d+___')
 
-                rate = re.findall(pattern2, subname)[0]
+                rate_matches = re.findall(pattern2, subname)
+                if not rate_matches:
+                    raise ValueError('Could not parse rate from subname: {}'.format(subname))
+                rate = rate_matches[0]
 
                 confidence = splitline[1]
                 poly = list(map(float, splitline[2:]))
@@ -163,5 +172,8 @@ def mergebypoly(srcpath, dstpath):
               dstpath,
               py_cpu_nms_poly)
 if __name__ == '__main__':
-    mergebypoly()
-    # mergebyrec()
+    import sys
+    if len(sys.argv) != 3:
+        print('Usage: python ResultMerge.py <srcpath> <dstpath>')
+        sys.exit(1)
+    mergebypoly(sys.argv[1], sys.argv[2])

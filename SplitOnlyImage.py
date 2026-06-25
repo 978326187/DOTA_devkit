@@ -22,11 +22,14 @@ class splitbase():
     def saveimagepatches(self, img, subimgname, left, up, ext='.png'):
         subimg = copy.deepcopy(img[up: (up + self.subsize), left: (left + self.subsize)])
         outdir = os.path.join(self.dstpath, subimgname + ext)
-        cv2.imwrite(outdir, subimg)
+        if not cv2.imwrite(outdir, subimg):
+            raise IOError('Failed to write image patch: {}'.format(outdir))
 
     def SplitSingle(self, name, rate, extent):
-        img = cv2.imread(os.path.join(self.srcpath, name + extent))
-        assert np.shape(img) != ()
+        imgpath = os.path.join(self.srcpath, name + extent)
+        img = cv2.imread(imgpath)
+        if img is None:
+            raise IOError('Failed to read image (file may not exist or is corrupt): {}'.format(imgpath))
 
         if (rate != 1):
             resizeimg = cv2.resize(img, None, fx=rate, fy=rate, interpolation = cv2.INTER_CUBIC)
@@ -57,7 +60,8 @@ class splitbase():
                 left = left + self.slide
 
     def splitdata(self, rate):
-        
+        if not os.path.isdir(self.dstpath):
+            os.makedirs(self.dstpath)
         imagelist = util.GetFileFromThisRootDir(self.srcpath)
         imagenames = [util.custombasename(x) for x in imagelist if (util.custombasename(x) != 'Thumbs')]
         for name in imagenames:

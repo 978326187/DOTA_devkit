@@ -24,21 +24,25 @@ def parse_gt(filename):
     :param filename: ground truth file to parse
     :return: all instances in a picture
     """
+    if not os.path.isfile(filename):
+        raise FileNotFoundError('Ground truth file not found: {}'.format(filename))
     objects = []
     with  open(filename, 'r') as f:
-        while True:
-            line = f.readline()
-            if line:
-                splitlines = line.strip().split(' ')
-                object_struct = {}
-                if (len(splitlines) < 9):
-                    continue
-                object_struct['name'] = splitlines[8]
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            splitlines = line.split(' ')
+            object_struct = {}
+            if (len(splitlines) < 9):
+                continue
+            object_struct['name'] = splitlines[8]
 
-                if (len(splitlines) == 9):
-                    object_struct['difficult'] = 0
-                elif (len(splitlines) == 10):
-                    object_struct['difficult'] = int(splitlines[9])
+            if (len(splitlines) == 9):
+                object_struct['difficult'] = 0
+            elif (len(splitlines) == 10):
+                object_struct['difficult'] = int(splitlines[9])
+            try:
                 object_struct['bbox'] = [float(splitlines[0]),
                                          float(splitlines[1]),
                                          float(splitlines[2]),
@@ -47,9 +51,10 @@ def parse_gt(filename):
                                          float(splitlines[5]),
                                          float(splitlines[6]),
                                          float(splitlines[7])]
-                objects.append(object_struct)
-            else:
-                break
+            except ValueError as e:
+                raise ValueError('Failed to parse bbox at line {} in {}: {}'.format(
+                    line_num, filename, e))
+            objects.append(object_struct)
     return objects
 def voc_ap(rec, prec, use_07_metric=False):
     """ ap = voc_ap(rec, prec, [use_07_metric])
@@ -120,6 +125,8 @@ def voc_eval(detpath,
      #   os.mkdir(cachedir)
     #cachefile = os.path.join(cachedir, 'annots.pkl')
     # read list of images
+    if not os.path.isfile(imagesetfile):
+        raise FileNotFoundError('Image set file not found: {}'.format(imagesetfile))
     with open(imagesetfile, 'r') as f:
         lines = f.readlines()
     imagenames = [x.strip() for x in lines]
@@ -228,6 +235,8 @@ def voc_eval(detpath,
     fp = np.cumsum(fp)
     tp = np.cumsum(tp)
 
+    if npos == 0:
+        raise ValueError('No positive samples found for class \'{}\'. Check annotations.'.format(classname))
     rec = tp / float(npos)
     # avoid divide by zero in case the first detection matches a difficult
     # ground truth

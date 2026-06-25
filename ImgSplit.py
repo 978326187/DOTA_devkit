@@ -89,13 +89,16 @@ class splitbase():
         inter_poly = poly1.intersection(poly2)
         inter_area = inter_poly.area
         poly1_area = poly1.area
+        if poly1_area == 0:
+            return inter_poly, 0
         half_iou = inter_area / poly1_area
         return inter_poly, half_iou
 
     def saveimagepatches(self, img, subimgname, left, up):
         subimg = copy.deepcopy(img[up: (up + self.subsize), left: (left + self.subsize)])
         outdir = os.path.join(self.outimagepath, subimgname + self.ext)
-        cv2.imwrite(outdir, subimg)
+        if not cv2.imwrite(outdir, subimg):
+            raise IOError('Failed to write image patch: {}'.format(outdir))
 
     def GetPoly4FromPoly5(self, poly):
         distances = [cal_line_length((poly[i * 2], poly[i * 2 + 1] ), (poly[(i + 1) * 2], poly[(i + 1) * 2 + 1])) for i in range(int(len(poly)/2 - 1))]
@@ -190,9 +193,10 @@ class splitbase():
         :param extent: the image format
         :return:
         """
-        img = cv2.imread(os.path.join(self.imagepath, name + extent))
-        if np.shape(img) == ():
-            return
+        imgpath = os.path.join(self.imagepath, name + extent)
+        img = cv2.imread(imgpath)
+        if img is None:
+            raise IOError('Failed to read image (file may not exist or is corrupt): {}'.format(imgpath))
         fullname = os.path.join(self.labelpath, name + '.txt')
         objects = util.parse_dota_poly2(fullname)
         for obj in objects:
